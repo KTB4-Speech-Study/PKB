@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8장 고해상도 이미지 합성: 토크나이저와 생성기</title>
+<style>
+:root{
+  color-scheme:light;
+  --ink:#18222d; --sub:#55626f; --line:#d3dae0; --bg:#f3f6f8; --card:#fff;
+  --tok:#1262b3; --tok-bg:#e4effa;   /* 토크나이저 */
+  --gen:#b8470b; --gen-bg:#fdebdf;   /* 생성기 */
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.65;word-break:keep-all;
+  font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}
+main{max-width:1160px;margin:0 auto;padding:48px 24px 72px}
+h1{font-size:34px;line-height:1.3;margin:0 0 12px;letter-spacing:-.02em}
+h2{font-size:25px;line-height:1.35;margin:0 0 8px;letter-spacing:-.02em}
+h3{font-size:17px;margin:0 0 6px}
+p{margin:0 0 12px}
+.lead{font-size:18px;max-width:780px}
+.desc{color:var(--sub);max-width:800px;margin-bottom:22px}
+section{margin-top:64px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:24px}
+.t{color:var(--tok);font-weight:700}.g{color:var(--gen);font-weight:700}
+.note{font-size:14px;color:var(--sub);margin:12px 0 0}
+canvas{display:block;width:100%;height:auto;border-radius:4px}
+.scroll{overflow-x:auto}
+.legend{display:flex;gap:20px;flex-wrap:wrap;font-size:15px;margin:18px 0 20px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:7px;vertical-align:-2px}
+
+/* 전체 흐름 */
+.flow{display:grid;grid-template-columns:108px 18px 118px 18px 200px 18px 122px 18px 200px 18px 150px;gap:6px;align-items:center;width:1048px;margin:0 auto}
+.arrow{text-align:center;color:var(--sub);font-size:22px}
+.block{border-radius:8px;padding:16px 10px;text-align:center;font-weight:700;line-height:1.4}
+.block small,.cap small{display:block;font-weight:400;font-size:13px;color:var(--sub);line-height:1.45;margin-top:4px}
+.block.tok{background:var(--tok-bg);border:2px solid var(--tok);color:var(--tok)}
+.block.gen{background:var(--gen-bg);border:2px solid var(--gen);color:var(--gen)}
+.block.etc{background:#edf0f3;border:2px solid #8793a0}
+.cap{text-align:center;font-size:14px;font-weight:700;margin-top:8px;line-height:1.4}
+.lane{width:1048px;display:grid;grid-template-columns:486px 352px 150px;gap:30px;margin:20px auto 0;font-size:14px;text-align:center}
+.lane div{border-top:3px solid;padding-top:7px}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.big{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin:14px 0 2px}
+
+/* 모델 비교 */
+.models{display:grid;grid-template-columns:130px 110px 84px 220px 84px 170px 1fr;gap:12px;min-width:1060px;align-items:center}
+.models .hd{font-size:14px;color:var(--sub);text-align:center;font-weight:700}
+.models .rule{grid-column:1/-1;border-top:1px solid var(--line);margin:8px 0}
+.models .name{font-size:20px;font-weight:700;line-height:1.3}
+.models .name small{display:block;font-size:13px;font-weight:400;color:var(--sub);margin-top:4px}
+.trap{height:104px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;background:var(--tok);color:#fff}
+.enc{clip-path:polygon(0 0,100% 24%,100% 76%,0 100%)}
+.dec{clip-path:polygon(0 24%,100% 0,100% 100%,0 76%)}
+.latent{text-align:center;font-size:13px;color:var(--sub);line-height:1.45}
+.latent svg,.latent canvas{width:130px;margin:0 auto 6px;display:block}
+.loss{list-style:none;margin:0;padding:0;font-size:14px;line-height:1.45}
+.loss li{padding:5px 9px;margin:5px 0;border-radius:5px;background:#edf0f3}
+.loss li.new{background:var(--tok-bg);color:var(--tok);font-weight:700}
+
+.loop{display:grid;grid-template-columns:150px 18px 100px 18px 150px 18px 100px 18px 150px 18px 1fr;gap:6px;align-items:center;min-width:1040px}
+.back{min-width:1040px;margin-top:16px;border:2px dashed var(--tok);border-top:0;border-radius:0 0 8px 8px;padding:12px;text-align:center;font-size:14px;color:var(--tok);font-weight:700}
+.sub{margin:36px 0 6px;font-size:19px}
+.tk{display:inline-block;min-width:34px;padding:3px 6px;margin:2px;border-radius:4px;text-align:center;font-weight:700;font-size:14px}
+.steps.four{grid-template-columns:repeat(4,1fr)}
+.ups{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:11px 12px;text-align:left;vertical-align:top}
+thead th{border-bottom:2px solid var(--ink)}
+td.on-t{background:var(--tok-bg)}td.on-g{background:var(--gen-bg)}td.off{color:#6b7682}
+.pick{background:var(--tok-bg);color:var(--tok);font-weight:700}
+.bars{display:grid;grid-template-columns:78px 1fr 44px;gap:8px 10px;align-items:center;font-size:14px}
+.bars b{display:block;height:20px;border-radius:0 4px 4px 0;background:var(--gen)}
+.bars b.out{background:#c5ccd3}
+.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+ol{margin:0;padding-left:20px}li{margin-bottom:6px}
+@media(max-width:800px){
+  main{padding:32px 16px 56px}h1{font-size:27px}h2{font-size:22px}
+  .two,.three{grid-template-columns:1fr}.steps,.steps.four,.ups{grid-template-columns:1fr 1fr}.card{padding:18px}
+}
+@media print{section{break-inside:avoid}body{background:#fff}}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>고해상도 이미지 합성: 픽셀 100만 개 대신 토큰 256개를 만든다</h1>
+  <p class="lead">여기서 합성(synthesis)은 사진 여러 장을 이어 붙인다는 뜻이 아니라, <strong>세상에 없던 이미지를 새로 만들어 낸다</strong>는 뜻입니다. 큰 이미지를 픽셀 단위로 만들면 너무 느리기 때문에 8장은 일을 둘로 나눕니다. <span class="g">생성기</span>가 무엇을 어디에 그릴지 짧은 토큰열로 정하고, <span class="t">토크나이저</span>가 그 토큰을 실제 픽셀로 펼칩니다.</p>
+</header>
+
+<section style="margin-top:36px">
+  <h2>전체 흐름: 이미지 한 장이 만들어지는 과정</h2>
+  <div class="legend">
+    <span><i style="background:var(--tok)"></i><strong>이미지 토크나이저</strong>: 이미지와 토큰 사이의 번역</span>
+    <span><i style="background:var(--gen)"></i><strong>이미지 생성기</strong>: 새로운 토큰 순서를 창작</span>
+  </div>
+  <div class="card scroll">
+    <div class="flow">
+      <div class="block etc">첫 토큰<small>코드북에서 무작위로 고른 시드</small></div>
+      <div class="arrow">→</div>
+      <div class="block gen">생성기<small>디코더 전용 트랜스포머</small></div>
+      <div class="arrow">→</div>
+      <div><canvas data-draw="tokens"></canvas><div class="cap">토큰 격자 16×16<small>숫자 256개, 아직 그림이 아님</small></div></div>
+      <div class="arrow">→</div>
+      <div class="block tok">토크나이저의 디코더<small>CNN, 전치 합성곱</small></div>
+      <div class="arrow">→</div>
+      <div><canvas data-draw="image"></canvas><div class="cap">1024×1024 이미지<small>여기서 처음 픽셀이 생김</small></div></div>
+      <div class="arrow">→</div>
+      <div class="block etc">초해상도 변환<small>2048×2048 요청일 때 가로세로 2배 확대</small></div>
+    </div>
+    <div class="lane">
+      <div class="g" style="border-color:var(--gen)">생성 서비스: 내용과 구도를 결정</div>
+      <div class="t" style="border-color:var(--tok)">디코딩 서비스: 질감과 픽셀을 복원</div>
+      <div style="border-color:#8793a0;font-weight:700">초해상도 변환 서비스</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>왜 토큰으로 바꾸나: 순서대로 만들 개수를 줄이려고</h2>
+  <p class="desc">자기 회귀 모델은 앞에서 만든 것을 보고 다음 것을 하나씩 만듭니다. 그래서 만들 개수가 곧 반복 횟수입니다. 아래는 모두 같은 1024×1024 이미지입니다.</p>
+  <div class="three">
+    <div class="card"><h3>픽셀 단위</h3><canvas data-draw="image"></canvas>
+      <div class="big">1,048,576번</div><p class="note" style="margin:0">1024 × 1024. 순차로 만들기에는 너무 많습니다.</p></div>
+    <div class="card"><h3>64×64 픽셀씩 묶기</h3><canvas data-draw="grid"></canvas>
+      <div class="big">16 × 16칸</div><p class="note" style="margin:0">1024 ÷ 64 = 16. 한 칸이 4,096픽셀을 맡습니다.</p></div>
+    <div class="card"><h3>토큰 단위</h3><canvas data-draw="tokens"></canvas>
+      <div class="big g">256번</div><p class="note" style="margin:0">반복 횟수가 4,096분의 1로 줄어듭니다.</p></div>
+  </div>
+  <p class="note">대신 부담이 옮겨 갑니다. 숫자 하나로 4,096픽셀을 되살려야 하므로, 많이 압축해도 선명하게 복원하는 토크나이저가 필요합니다. VQ-VAE와 VQGAN이 그 답입니다.</p>
+</section>
+
+<section>
+  <h2>VAE → VQ-VAE → VQGAN: 무엇이 바뀌었나</h2>
+  <p class="desc">셋 다 압축했다가 복원하는 같은 뼈대입니다. VQ-VAE는 <strong>가운데(잠재 공간)</strong>를 바꿨고, VQGAN은 <strong>오른쪽(학습 손실)</strong>을 바꿨습니다.</p>
+  <div class="card scroll">
+    <div class="models">
+      <div class="hd"></div><div class="hd">입력</div><div class="hd"></div><div class="hd">잠재 공간</div><div class="hd"></div><div class="hd">복원 결과 (확대)</div><div class="hd">학습 손실</div>
+      <div class="rule"></div>
+
+      <div class="name">VAE<small>연속적인 값으로 압축</small></div>
+      <canvas data-draw="image"></canvas>
+      <div class="trap enc">인코더</div>
+      <div class="latent">
+        <svg viewBox="0 0 130 100" role="img" aria-label="평균 뮤를 중심으로 퍼진 연속 분포에서 z를 뽑는 그림">
+          <ellipse cx="65" cy="50" rx="60" ry="44" fill="#e4effa"/><ellipse cx="65" cy="50" rx="40" ry="29" fill="#b9d5f0"/><ellipse cx="65" cy="50" rx="19" ry="14" fill="#7eb0e0"/>
+          <circle cx="65" cy="50" r="3" fill="#18222d"/><text x="70" y="47" font-size="13" fill="#18222d">μ</text>
+          <circle cx="93" cy="66" r="5" fill="#18222d"/><text x="101" y="71" font-size="13" fill="#18222d">z</text>
+        </svg>
+        분포(μ, σ)에서 z를 뽑음<br>가능한 값이 무한히 많음</div>
+      <div class="trap dec">디코더</div>
+      <canvas data-draw="vae"></canvas>
+      <ul class="loss"><li>복원 손실</li><li>KL 손실: 분포를 정규분포에 가깝게</li></ul>
+      <div class="rule"></div>
+
+      <div class="name">VQ-VAE<small>양자화기를 추가</small></div>
+      <canvas data-draw="image"></canvas>
+      <div class="trap enc">인코더</div>
+      <div class="latent"><canvas data-draw="tokcrop"></canvas><span class="t">코드북의 번호로 교체</span><br>K개 중 하나만 고르면 됨</div>
+      <div class="trap dec">디코더</div>
+      <canvas data-draw="vqvae"></canvas>
+      <ul class="loss"><li>복원 손실</li><li class="new">+ 양자화 손실: 인코더 출력과 코드북을 가깝게</li></ul>
+      <div class="rule"></div>
+
+      <div class="name">VQGAN<small>VQ-VAE에 GAN의 판별기를 결합</small></div>
+      <canvas data-draw="image"></canvas>
+      <div class="trap enc">인코더</div>
+      <div class="latent"><canvas data-draw="tokcrop"></canvas>VQ-VAE와 같은 방식</div>
+      <div class="trap dec">디코더</div>
+      <canvas data-draw="vqgan"></canvas>
+      <ul class="loss"><li>복원 손실 · 양자화 손실</li><li class="new">+ 지각 손실: VGG 특징이 비슷한가</li><li class="new">+ 적대 손실: 판별기를 속일 만큼 진짜 같은가</li></ul>
+    </div>
+  </div>
+  <div class="three" style="margin-top:20px">
+    <div><h3>VAE의 한계</h3><p>복원 결과가 흐려지기 쉽고, 디코더가 z를 무시하는 사후 붕괴가 생길 수 있습니다. 연속값이라 트랜스포머로 다음 값을 고르기도 어렵습니다.</p></div>
+    <div><h3>VQ-VAE가 해결한 것</h3><p>이미지를 번호로 바꿔 챗봇이 단어를 고르듯 다룰 수 있게 했습니다. 다만 픽셀 오차만 줄이면 여러 정답의 평균을 내게 되어 여전히 흐릿합니다.</p></div>
+    <div><h3>VQGAN이 해결한 것</h3><p>사람 눈에 진짜 같은지를 손실에 넣어, 강하게 압축해도 질감이 살아납니다. 그래서 더 적은 토큰으로 고해상도를 다룰 수 있습니다.</p></div>
+  </div>
+  <p class="note">책은 토크나이저를 VQ-VAE라고 부르지만, 고해상도를 위해 손실 4개를 함께 씁니다. 지각 손실과 적대 손실을 더한 이 구성이 사실상 VQGAN입니다. VQGAN 논문은 픽셀 복원 손실을 지각 손실로 대체했다고 설명합니다.</p>
+</section>
+
+<section>
+  <h2>양자화기 확대: 벡터가 번호로 바뀌는 순간</h2>
+  <p class="desc">인코더가 낸 벡터와 가장 가까운 코드북 벡터를 찾아 그 번호로 바꿉니다. 실제 벡터는 수백 차원이지만 여기서는 2차원으로 줄였습니다.</p>
+  <div class="card two" style="align-items:center">
+    <svg viewBox="0 0 300 235" role="img" aria-label="인코더 출력 z와 가장 가까운 코드북 1번이 선택되는 좌표 그림" style="width:100%;max-width:440px;margin:auto">
+      <path d="M40 15V200H270" fill="none" stroke="#8793a0"/>
+      <g stroke="#a9b3bd" stroke-dasharray="3 3"><path d="M200 146L60 38M200 146L120 182M200 146L160 56"/></g>
+      <path d="M200 146L220 164" stroke="#1262b3" stroke-width="3"/>
+      <g fill="#8793a0"><circle cx="60" cy="38" r="7"/><circle cx="120" cy="182" r="7"/><circle cx="160" cy="56" r="7"/></g>
+      <circle cx="220" cy="164" r="9" fill="#1262b3"/><circle cx="200" cy="146" r="6" fill="#18222d"/>
+      <g font-size="12" fill="#55626f"><text x="72" y="36">0번</text><text x="78" y="178">2번</text><text x="172" y="54">3번</text></g>
+      <text x="234" y="169" font-size="13" font-weight="700" fill="#1262b3">1번</text>
+      <text x="208" y="138" font-size="12" font-weight="700" fill="#18222d">인코더 출력 z</text>
+      <text x="40" y="222" font-size="12" fill="#55626f">점선: 각 코드북 벡터까지의 거리</text>
+    </svg>
+    <div>
+      <p><strong>인코더 출력 z = (0.8, 0.3)</strong></p>
+      <table>
+        <thead><tr><th>번호</th><th>코드북 벡터</th><th>z와의 거리</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>(0.1, 0.9)</td><td>0.92</td></tr>
+          <tr class="pick"><td>1</td><td>(0.9, 0.2)</td><td>0.14 (가장 가까움)</td></tr>
+          <tr><td>2</td><td>(0.4, 0.1)</td><td>0.45</td></tr>
+          <tr><td>3</td><td>(0.6, 0.8)</td><td>0.54</td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:14px">생성기에는 번호 <strong class="t">1</strong>이 전달되고, 디코더는 코드북에서 1번 벡터 (0.9, 0.2)를 꺼내 씁니다.</p>
+    </div>
+  </div>
+  <p class="note">가장 가까운 것을 고르는 연산은 미분할 수 없습니다. 그래서 학습할 때는 디코더 입력의 기울기를 인코더 출력으로 그대로 복사합니다.</p>
+</section>
+
+<section>
+  <h2>토크나이저의 학습: 압축했다가 되돌리는 연습</h2>
+  <p class="desc">정답은 원본 이미지 자신이라 사람이 붙인 레이블이 필요 없습니다. 아래 한 바퀴를 수많은 이미지로 반복하면서 인코더, 코드북, 디코더가 함께 좋아집니다.</p>
+  <div class="card scroll">
+    <div class="loop">
+      <div><canvas data-draw="image"></canvas><div class="cap">① 원본</div></div><div class="arrow">→</div>
+      <div class="trap enc">② 인코더</div><div class="arrow">→</div>
+      <div><canvas data-draw="tokens"></canvas><div class="cap t">③ 코드북 번호로 교체</div></div><div class="arrow">→</div>
+      <div class="trap dec">④ 디코더</div><div class="arrow">→</div>
+      <div><canvas data-draw="res:90"></canvas><div class="cap">⑤ 복원 이미지</div></div><div class="arrow">→</div>
+      <div class="block etc">⑥ 원본과 비교<small>얼마나 다른지를 손실로 계산</small></div>
+    </div>
+    <div class="back">⑦ 틀린 만큼 인코더 · 코드북 · 디코더를 고치고, 다음 이미지로 ①부터 반복</div>
+  </div>
+
+  <h3 class="sub">코드북은 어떻게 생겼나</h3>
+  <p class="desc">코드북은 번호마다 벡터가 하나씩 적힌 사전입니다. 아래는 예시 풍경에서 만든 64칸짜리 코드북으로, 각 번호가 주로 맡는 조각을 보여 줍니다. 실제로 저장되는 것은 그림이 아니라 벡터입니다.</p>
+  <div class="card scroll"><canvas data-draw="book" style="min-width:760px"></canvas></div>
+
+  <h3 class="sub">코드북은 어떻게 채워지나</h3>
+  <p class="desc">처음에는 아무 의미 없는 벡터입니다. 학습하는 동안 각 코드북 벡터가 자기를 고른 인코더 출력들 쪽으로 조금씩 끌려가 대표값이 됩니다.</p>
+  <div class="three">
+    <div class="card"><canvas data-draw="learn:0"></canvas><div class="cap">학습 전<small>코드북 벡터가 엉뚱한 곳에 있음</small></div></div>
+    <div class="card"><canvas data-draw="learn:2"></canvas><div class="cap">학습 중<small>자기를 고른 점들 쪽으로 이동</small></div></div>
+    <div class="card"><canvas data-draw="learn:12"></canvas><div class="cap">학습 후<small>비슷한 조각 무리마다 번호가 하나씩</small></div></div>
+  </div>
+  <p class="note">작은 점은 인코더 출력, 번호가 적힌 큰 점은 코드북 벡터, 선은 어느 번호를 골랐는지를 뜻합니다. 한 번도 선택되지 않은 번호는 고쳐지지 않아 계속 안 쓰일 수 있는데, 이를 코드북 붕괴라고 합니다.</p>
+
+  <h3 class="sub">어떤 손실이 무엇을 고치나</h3>
+  <div class="card scroll">
+    <table style="min-width:760px">
+      <thead><tr><th>손실</th><th>던지는 질문</th><th>인코더</th><th>코드북</th><th>디코더</th></tr></thead>
+      <tbody>
+        <tr><th>복원 손실</th><td>픽셀 색이 원본과 같은가?</td><td class="on-t">고침 (기울기 복사)</td><td class="off">직접 고치지 않음</td><td class="on-t">고침</td></tr>
+        <tr><th>양자화 손실</th><td>인코더 출력과 코드북 벡터가 가까운가?</td><td class="on-t">고침</td><td class="on-t">고침</td><td class="off">고치지 않음</td></tr>
+        <tr><th>지각 손실</th><td>사람이 보기에 비슷한가?</td><td class="on-t">고침 (기울기 복사)</td><td class="off">직접 고치지 않음</td><td class="on-t">고침</td></tr>
+        <tr><th>적대 손실</th><td>판별기가 진짜라고 속을 만한가?</td><td class="on-t">고침 (기울기 복사)</td><td class="off">직접 고치지 않음</td><td class="on-t">고침</td></tr>
+      </tbody>
+    </table>
+    <p class="note">번호를 고르는 ③에서 미분이 끊깁니다. 그래서 디코더 입력의 기울기를 인코더 출력에 그대로 복사하고, 이 지름길이 건너뛴 코드북은 양자화 손실이 맡아 고칩니다.</p>
+  </div>
+
+  <h3 class="sub">반복할수록 복원이 좋아진다</h3>
+  <div class="card"><div class="steps four">
+    <div><canvas data-draw="noise"></canvas><div class="cap">학습 전<small>의미 없는 노이즈</small></div></div>
+    <div><canvas data-draw="res:14"></canvas><div class="cap">초기<small>대략적인 색 배치</small></div></div>
+    <div><canvas data-draw="res:60"></canvas><div class="cap">중기<small>형태가 보임</small></div></div>
+    <div><canvas data-draw="image"></canvas><div class="cap t">후기<small>질감까지 살아남</small></div></div>
+  </div></div>
+  <p class="note">학습이 끝나면 토크나이저를 고정합니다. 이때 디코더는 이미지를 외운 것이 아니라 <strong>벡터를 보고 그리는 법</strong>을 익힌 상태라, 처음 보는 토큰 조합도 그림으로 바꿀 수 있습니다.</p>
+</section>
+
+<section>
+  <h2>토크나이저만으로는 왜 새 그림을 못 만드나</h2>
+  <p class="desc">토크나이저는 번역만 합니다. 어떤 토큰이 어떤 토큰 옆에 와야 자연스러운지는 생성기가 배웁니다.</p>
+  <div class="two">
+    <div class="card"><h3>토큰을 아무렇게나 배치하면</h3>
+      <canvas data-draw="shuffled"></canvas><p class="note">조각 하나하나는 그럴듯해도 전체는 풍경이 되지 않습니다.</p></div>
+    <div class="card"><h3><span class="g">생성기</span>가 순서를 정하면</h3>
+      <canvas data-draw="image"></canvas><p class="note">하늘 아래 산, 산 아래 호수라는 관계가 어텐션으로 유지됩니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>역할 분담: 누가 언제 일하나</h2>
+  <p class="desc">두 모델은 따로 학습합니다. 토크나이저를 먼저 완성해야 생성기에게 줄 토큰 데이터가 생깁니다.</p>
+  <div class="card scroll">
+    <table style="min-width:820px">
+      <thead><tr><th style="width:19%">부품</th><th>학습 1단계<br>토크나이저 학습</th><th>학습 2단계<br>생성기 학습</th><th>추론<br>실제 이미지 생성</th></tr></thead>
+      <tbody>
+        <tr><th class="t">인코더</th><td class="on-t">학습: 이미지를 벡터로</td><td class="on-t">사용만: 5백만 장을 미리 토큰으로 변환</td><td class="off">쓰지 않음</td></tr>
+        <tr><th class="t">양자화기·코드북</th><td class="on-t">학습: 벡터를 번호로</td><td class="on-t">사용만: 변환한 토큰을 캐시에 저장</td><td class="on-t">번호로 벡터를 찾을 때 코드북 사용</td></tr>
+        <tr><th class="g">생성기 (트랜스포머)</th><td class="off">아직 없음</td><td class="on-g">학습: 다음 토큰 맞히기 (교차 엔트로피)</td><td class="on-g">토큰 256개를 차례로 생성</td></tr>
+        <tr><th class="t">토크나이저의 디코더</th><td class="on-t">학습: 원본 이미지로 복원</td><td class="off">쓰지 않음</td><td class="on-t">토큰을 이미지로 변환</td></tr>
+        <tr><th>판별기·VGG</th><td>손실 계산에 사용</td><td class="off">쓰지 않음</td><td class="off">쓰지 않음</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card scroll" style="margin-top:20px">
+    <h3>이름이 비슷해 헷갈리는 두 디코더</h3>
+    <table style="min-width:620px">
+      <thead><tr><th></th><th class="t">토크나이저의 디코더</th><th class="g">디코더 전용 트랜스포머</th></tr></thead>
+      <tbody>
+        <tr><th>입력 → 출력</th><td>토큰 256개 → 이미지</td><td>지금까지의 토큰 → 다음 토큰의 확률</td></tr>
+        <tr><th>구조</th><td>CNN (전치 합성곱 + ReLU)</td><td>트랜스포머 (어텐션)</td></tr>
+        <tr><th>실행 횟수</th><td>이미지당 1번</td><td>토큰마다 1번씩 반복</td></tr>
+        <tr><th>비유</th><td>번호를 보고 색을 칠하는 사람</td><td>어느 칸에 몇 번을 쓸지 정하는 사람</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>이미지 생성기의 학습: 다음 토큰 맞히기</h2>
+  <p class="desc">학습용 이미지를 모두 토큰열로 바꿔 둔 뒤, 앞부분을 보여 주고 다음 번호를 맞히게 합니다. 챗봇이 다음 단어를 맞히며 배우는 것과 같습니다.</p>
+  <div class="two">
+    <div class="card scroll">
+      <table>
+        <thead><tr><th>생성기가 보는 토큰</th><th>맞혀야 할 토큰</th></tr></thead>
+        <tbody>
+          <tr><td><span class="tk" data-i="19"></span><span class="tk" data-i="20"></span></td><td><span class="tk" data-i="21"></span></td></tr>
+          <tr><td><span class="tk" data-i="19"></span><span class="tk" data-i="20"></span><span class="tk" data-i="21"></span></td><td><span class="tk" data-i="22"></span></td></tr>
+          <tr><td><span class="tk" data-i="19"></span><span class="tk" data-i="20"></span><span class="tk" data-i="21"></span><span class="tk" data-i="22"></span></td><td><span class="tk" data-i="23"></span></td></tr>
+        </tbody>
+      </table>
+      <p class="note">예시 풍경의 둘째 줄 일부입니다. 하늘 토큰 다음에 구름 토큰이 이어집니다. 실제로는 맨 앞 토큰부터 전부 봅니다.</p>
+    </div>
+    <div class="card">
+      <h3>이 연습으로 배우는 것</h3>
+      <ul style="margin:0;padding-left:20px">
+        <li>하늘 토큰 옆에는 하늘이나 구름이 자주 온다</li>
+        <li>산 아래에는 숲이나 호수가 자주 온다</li>
+        <li>위에 산이 있으면 아래 호수에는 비친 모습이 온다</li>
+      </ul>
+      <p class="note">이런 규칙을 사람이 적어 주는 것이 아니라, 정답 토큰의 확률을 높이도록(교차 엔트로피) 학습하면서 스스로 익힙니다. 생성할 때는 확률에 따라 뽑으므로 학습 이미지와 다른 새 조합이 나옵니다.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>생성기가 그리는 순서: 왼쪽 위에서 오른쪽 아래로</h2>
+  <p class="desc">글을 쓰듯 한 칸씩 채웁니다. 256칸이 모두 차면 디코더가 전체를 한 번에 이미지로 바꿉니다.</p>
+  <div class="card">
+    <div class="steps">
+      <div><canvas data-draw="fill:1"></canvas><div class="cap">1개<small>무작위 시드</small></div></div>
+      <div><canvas data-draw="fill:72"></canvas><div class="cap">72개<small>하늘이 채워짐</small></div></div>
+      <div><canvas data-draw="fill:168"></canvas><div class="cap">168개<small>앞의 토큰을 보고 이어 감</small></div></div>
+      <div><canvas data-draw="fill:256"></canvas><div class="cap g">256개<small>생성기의 일이 끝남</small></div></div>
+      <div><canvas data-draw="image"></canvas><div class="cap t">디코딩<small>토크나이저가 픽셀로 변환</small></div></div>
+    </div>
+  </div>
+  <div class="two" style="margin-top:20px">
+    <div class="card">
+      <h3>다음 토큰 고르기: Top-p 샘플링 (p = 0.8)</h3>
+      <div class="bars" style="margin-top:14px">
+        <span>토큰 A</span><b style="width:100%"></b><span>0.5</span>
+        <span>토큰 B</span><b style="width:60%"></b><span>0.3</span>
+        <span>토큰 C</span><b class="out" style="width:20%"></b><span>0.1</span>
+        <span>토큰 D</span><b class="out" style="width:20%"></b><span>0.1</span>
+      </div>
+      <p class="note">0.5 + 0.3 = 0.8이므로 A와 B만 후보로 남고, 그중 하나를 확률에 따라 뽑습니다.</p>
+    </div>
+    <div class="card">
+      <h3>한 칸을 정할 때 생성기 안에서 일어나는 일</h3>
+      <ol>
+        <li><strong>임베딩 조회</strong>: 토큰 번호를 코드북 벡터로</li>
+        <li><strong>투영</strong>: 트랜스포머 차원에 맞추기</li>
+        <li><strong>위치 인코딩</strong>: 이미지의 어디쯤인지 표시</li>
+        <li><strong>트랜스포머</strong>: 앞선 토큰들과의 관계 계산</li>
+        <li><strong>예측 헤드</strong>: 다음 토큰의 확률 출력</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>토큰 256개가 그림이 되기까지</h2>
+  <p class="desc">생성기의 결과는 번호뿐입니다. 이 번호를 <span class="t">토크나이저의 디코더</span>가 벡터로 바꾸고, 크기를 2배씩 여섯 번 키워 픽셀로 만듭니다.</p>
+  <div class="card">
+    <div class="ups">
+      <div><canvas data-draw="tokens"></canvas><div class="cap g">① 토큰 번호<small>생성기가 만든 16×16 번호</small></div></div>
+      <div><canvas data-draw="pix:16"></canvas><div class="cap t">② 코드북 벡터<small>번호마다 벡터를 꺼내 16×16칸에 배치</small></div></div>
+      <div><canvas data-draw="pix:64"></canvas><div class="cap t">③ 64×64로 확대<small>큰 형태와 배치를 잡음</small></div></div>
+      <div><canvas data-draw="pix:128"></canvas><div class="cap t">④ 128×128로 확대<small>윤곽과 경계를 다듬음</small></div></div>
+      <div><canvas data-draw="image"></canvas><div class="cap t">⑤ 1024×1024 이미지<small>질감을 채우고 칸마다 RGB 값을 출력</small></div></div>
+    </div>
+    <p style="margin:20px 0 0;text-align:center;font-weight:700">16 → 32 → 64 → 128 → 256 → 512 → 1024</p>
+  </div>
+  <div class="three" style="margin-top:20px">
+    <div><h3>크기를 키우는 방법</h3><p>전치 합성곱이 벡터 하나를 여러 칸으로 펼칩니다. 단순히 늘리는 것이 아니라 학습된 필터가 세부를 그려 넣습니다.</p></div>
+    <div><h3>조각이 이어지는 이유</h3><p>주변 칸의 벡터도 함께 계산하므로, 토큰 사이 경계가 끊기지 않고 자연스럽게 이어집니다.</p></div>
+    <div><h3>그림이 나온다는 뜻</h3><p>마지막 층이 칸마다 빨강, 초록, 파랑 값 3개를 냅니다. 이 숫자들을 화면에 색으로 칠한 것이 이미지입니다.</p></div>
+  </div>
+  <p class="note">②~④는 이해를 돕기 위해 색으로 나타낸 것입니다. 실제 중간 단계는 사람이 볼 수 있는 그림이 아니라 칸마다 숫자가 수백 개씩 있는 특징 맵입니다.</p>
+</section>
+
+<section class="card">
+  <h2>그림을 볼 때 주의할 점</h2>
+  <p>이 페이지의 이미지는 코드로 그린 설명용 풍경이며, 실제 모델의 출력이 아닙니다.</p>
+  <ul style="margin:0;padding-left:20px">
+    <li>토큰 번호는 풍경 조각을 비슷한 것끼리 64종으로 묶어(k-평균) 매긴 것입니다. 학습된 코드북이 아닙니다.</li>
+    <li>세 모델의 복원 결과는 흐림 정도를 조절해 경향만 흉내 냈습니다. 학습 단계별 복원 그림도 마찬가지입니다.</li>
+    <li>코드북이 채워지는 그림은 2차원 점을 k-평균과 비슷한 방식으로 옮긴 예시입니다.</li>
+    <li>토큰 하나를 64×64 조각에 대응시킨 것은 단순화입니다. 실제 CNN에서는 토큰 하나가 주변 영역의 정보도 함께 담습니다.</li>
+  </ul>
+</section>
+
+</main>
+
+<script>
+// 모든 그림은 로드 시 한 번만 그린다. 외부 라이브러리와 네트워크 요청은 없다.
+const S = 512, N = 16, P = S / N, K = 64;
+function rng(seed){ return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function mk(w, h = w){ const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+// 1) 풍경
+function landscape(){
+  const c = mk(S), x = c.getContext('2d', {willReadFrequently:true}), r = rng(8), horizon = 330;
+  let g = x.createLinearGradient(0, 0, 0, horizon);
+  g.addColorStop(0, '#2f6fae'); g.addColorStop(.55, '#8fbfdc'); g.addColorStop(1, '#f6d9b0');
+  x.fillStyle = g; x.fillRect(0, 0, S, S);
+  x.fillStyle = '#fff3cf'; x.beginPath(); x.arc(372, 118, 30, 0, 7); x.fill();
+  for (const [cx, cy, w] of [[110, 90, 62], [250, 58, 44], [455, 190, 50]])
+    for (let i = 0; i < 26; i++){ x.fillStyle = 'rgba(255,255,255,.22)'; x.beginPath();
+      x.ellipse(cx + (r() - .5) * w * 2, cy + (r() - .5) * 18, 14 + r() * 20, 7 + r() * 8, 0, 0, 7); x.fill(); }
+  const ridge = (base, amp, rough, color, snow) => {
+    const h = [], ph = [r() * 6, r() * 6, r() * 6];
+    for (let i = 0; i <= S; i++) h[i] = base - amp * (.5 * Math.sin(i / 72 + ph[0]) + .3 * Math.sin(i / 31 + ph[1]) + .14 * Math.sin(i / 11 + ph[2])) - r() * rough;
+    for (let i = 0; i <= S; i++){ x.fillStyle = color; x.fillRect(i, h[i], 1, horizon - h[i]);
+      if (snow && h[i] < base - 14){ x.fillStyle = '#eef4f8'; x.fillRect(i, h[i], 1, (base - 14 - h[i]) * .7 + r() * 9); }
+      for (let k = 0; k < 6; k++){ x.fillStyle = r() > .5 ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.14)'; x.fillRect(i, h[i] + r() * (horizon - h[i]), 1, 5); } } };
+  ridge(228, 74, 4, '#6d87a3', true); ridge(278, 36, 4, '#41607a', false);
+  const tree = (tx, by, h) => { for (let y = 0; y < h; y++){ const w = (y / h) * h * .3 * (.55 + .45 * ((y % 8) / 8));
+      x.fillStyle = `rgb(${18 + r() * 24},${52 + r() * 38},${42 + r() * 20})`; x.fillRect(tx - w, by - h + y, w * 2, 1); } };
+  for (let i = 0; i < 95; i++) tree(r() * S, horizon + 3, 18 + r() * 30);
+  // 호수: 위쪽 풍경을 뒤집어 비추기
+  x.save(); x.translate(0, horizon * 2); x.scale(1, -1); x.drawImage(c, 0, horizon - (S - horizon), S, S - horizon, 0, horizon - (S - horizon), S, S - horizon); x.restore();
+  x.fillStyle = 'rgba(28,74,104,.42)'; x.fillRect(0, horizon, S, S - horizon);
+  for (let i = 0; i < 520; i++){ const y = horizon + 4 + r() * (S - horizon); x.fillStyle = r() > .5 ? 'rgba(255,255,255,.16)' : 'rgba(10,40,60,.18)'; x.fillRect(r() * S, y, 10 + r() * 40, 1.4); }
+  for (let i = 0; i < 10; i++) tree(8 + r() * 105, S + 6, 95 + r() * 75);
+  for (let i = 0; i < 6; i++) tree(445 + r() * 65, S + 6, 75 + r() * 65);
+  return c;
+}
+const img = landscape();
+
+// 2) 장난감 코드북: 조각을 4×4 색으로 줄여 k-평균으로 묶는다
+function quantize(){
+  const F = 4, s = mk(N * F), sx = s.getContext('2d', {willReadFrequently:true});
+  sx.imageSmoothingQuality = 'high'; sx.drawImage(img, 0, 0, N * F, N * F);
+  const d = sx.getImageData(0, 0, N * F, N * F).data, v = [];
+  for (let i = 0; i < N * N; i++){ const a = [], gx = i % N, gy = i / N | 0;
+    for (let y = 0; y < F; y++) for (let q = 0; q < F; q++){ const o = ((gy * F + y) * N * F + gx * F + q) * 4; a.push(d[o], d[o + 1], d[o + 2]); } v.push(a); }
+  const dist = (a, b) => a.reduce((t, e, i) => t + (e - b[i]) ** 2, 0);
+  const near = (a, cs) => { let b = 0, m = Infinity; cs.forEach((c, i) => { const e = dist(a, c); if (e < m){ m = e; b = i; } }); return b; };
+  let cs = [v[0]];
+  while (cs.length < K){ let far = 0, m = -1; v.forEach((a, i) => { const e = Math.min(...cs.map(c => dist(a, c))); if (e > m){ m = e; far = i; } }); cs.push(v[far]); }
+  for (let it = 0; it < 12; it++){ const id = v.map(a => near(a, cs));
+    cs = cs.map((c, k) => { const m = v.filter((_, i) => id[i] === k); return m.length ? c.map((_, j) => m.reduce((t, a) => t + a[j], 0) / m.length) : c; }); }
+  const color = c => [0, 1, 2].map(ch => c.reduce((t, e, i) => i % 3 === ch ? t + e : t, 0) / (F * F));
+  return {ids: v.map(a => near(a, cs)), colors: cs.map(color)};
+}
+const {ids, colors} = quantize();
+
+// 3) 그리기 함수
+function tokens(c, count, n = N, ox = 0, oy = 0){
+  const W = 640, u = W / n, x = c.getContext('2d'); c.width = c.height = W;
+  x.fillStyle = '#edf0f3'; x.fillRect(0, 0, W, W); x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `600 ${u * .5}px sans-serif`;
+  for (let i = 0; i < n * n; i++){ const px = i % n, py = i / n | 0, idx = (py + oy) * N + px + ox;
+    if (idx < count){ const k = ids[idx], [r, g, b] = colors[k]; x.fillStyle = `rgb(${r},${g},${b})`; x.fillRect(px * u, py * u, u, u);
+      x.fillStyle = r * .3 + g * .59 + b * .11 > 125 ? '#111' : '#fff'; x.fillText(k, (px + .5) * u, (py + .55) * u); }
+    x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 1.5; x.strokeRect(px * u, py * u, u, u); }
+}
+function crop(c, res){ // res: 512 기준으로 남길 해상도. 낮을수록 흐리다
+  const x = c.getContext('2d'); c.width = c.height = 400; const s = mk(res), sx = s.getContext('2d');
+  sx.imageSmoothingQuality = 'high'; sx.drawImage(img, 0, 0, res, res);
+  x.imageSmoothingQuality = 'high'; const k = res / S; x.drawImage(s, 0 * k, 215 * k, 200 * k, 200 * k, 0, 0, 400, 400);
+}
+const draw = {
+  image(c){ c.width = c.height = S; c.getContext('2d').drawImage(img, 0, 0); },
+  grid(c){ draw.image(c); const x = c.getContext('2d'); x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.5;
+    for (let i = 1; i < N; i++){ x.beginPath(); x.moveTo(i * P, 0); x.lineTo(i * P, S); x.moveTo(0, i * P); x.lineTo(S, i * P); x.stroke(); } },
+  tokens(c){ tokens(c, N * N); },
+  tokcrop(c){ tokens(c, N * N, 5, 1, 7); },
+  fill(c, n){ tokens(c, +n); },
+  shuffled(c){ c.width = c.height = S; const x = c.getContext('2d'), r = rng(3), o = [...Array(N * N).keys()];
+    for (let i = o.length - 1; i; i--){ const j = r() * (i + 1) | 0; [o[i], o[j]] = [o[j], o[i]]; }
+    o.forEach((s, i) => x.drawImage(img, s % N * P, (s / N | 0) * P, P, P, i % N * P, (i / N | 0) * P, P, P)); },
+  res(c, n){ n = +n; const s = mk(n), x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, n, n);
+    c.width = c.height = S; const y = c.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(s, 0, 0, S, S); },
+  pix(c, n){ n = +n; const s = mk(n), x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, n, n);
+    c.width = c.height = S; const y = c.getContext('2d'); y.imageSmoothingEnabled = false; y.drawImage(s, 0, 0, S, S); },
+  noise(c){ c.width = c.height = S; const x = c.getContext('2d'), r = rng(5);
+    for (let i = 0; i < S; i += 8) for (let j = 0; j < S; j += 8){ x.fillStyle = `rgb(${90 + r() * 90},${90 + r() * 90},${90 + r() * 90})`; x.fillRect(i, j, 8, 8); } },
+  book(c){ const n = 16, u = 80, h = 104; c.width = n * u; c.height = K / n * h; const x = c.getContext('2d');
+    x.textAlign = 'center'; x.font = '600 18px sans-serif';
+    for (let k = 0; k < K; k++){ const px = k % n * u, py = (k / n | 0) * h, i = ids.indexOf(k);
+      if (i >= 0) x.drawImage(img, i % N * P, (i / N | 0) * P, P, P, px + 5, py + 4, u - 10, u - 10);
+      else { x.fillStyle = '#edf0f3'; x.fillRect(px + 5, py + 4, u - 10, u - 10); }
+      x.fillStyle = '#18222d'; x.fillText(k, px + u / 2, py + u + 14); } },
+  learn(c, steps){ c.width = c.height = 420; const x = c.getContext('2d'), r = rng(21), pts = [], hue = ['#1262b3', '#b8470b', '#2c7a4b', '#7a3fa0'];
+    for (const [a, b] of [[95, 100], [325, 85], [105, 325], [320, 315]]) for (let i = 0; i < 16; i++)
+      pts.push([a + (r() + r() - 1) * 62, b + (r() + r() - 1) * 62]);
+    const cs = [[185, 175], [240, 185], [180, 235], [235, 240]];
+    const near = p => { let m = 1e9, b = 0; cs.forEach((q, k) => { const e = Math.hypot(p[0] - q[0], p[1] - q[1]); if (e < m){ m = e; b = k; } }); return b; };
+    for (let t = 0; t < +steps; t++){ const id = pts.map(near);
+      cs.forEach((q, k) => { const m = pts.filter((_, i) => id[i] === k); if (m.length) for (const j of [0, 1]) q[j] += .35 * (m.reduce((t, p) => t + p[j], 0) / m.length - q[j]); }); }
+    x.fillStyle = '#f3f6f8'; x.fillRect(0, 0, 420, 420);
+    pts.forEach(p => { const k = near(p); x.strokeStyle = x.fillStyle = hue[k]; x.globalAlpha = .3; x.beginPath(); x.moveTo(...p); x.lineTo(...cs[k]); x.stroke();
+      x.globalAlpha = .75; x.beginPath(); x.arc(...p, 5, 0, 7); x.fill(); });
+    x.globalAlpha = 1; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 19px sans-serif';
+    cs.forEach((q, k) => { x.fillStyle = hue[k]; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(...q, 18, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; x.fillText(k, q[0], q[1] + 1); }); },
+  vae(c){ crop(c, 40); }, vqvae(c){ crop(c, 100); }, vqgan(c){ crop(c, 512); }
+};
+const alt = {res:'흐린 복원 예시', pix:'해상도를 단계별로 나타낸 풍경', noise:'노이즈', book:'번호별 대표 조각 64개를 모은 코드북', learn:'코드북 벡터가 인코더 출력 무리로 이동하는 산점도', image:'예시 풍경 이미지', grid:'16×16칸으로 나눈 풍경', tokens:'16×16 토큰 번호 격자', tokcrop:'토큰 번호 격자 일부', fill:'일부가 채워진 토큰 격자',
+  shuffled:'조각이 뒤섞인 풍경', vae:'많이 흐린 복원 예시', vqvae:'조금 흐린 복원 예시', vqgan:'선명한 복원 예시'};
+document.querySelectorAll('canvas[data-draw]').forEach(c => { const [k, a] = c.dataset.draw.split(':');
+  c.setAttribute('role', 'img'); c.setAttribute('aria-label', alt[k]); draw[k](c, a); });
+// 본문 속 토큰 칩: 위 격자와 같은 번호와 색을 쓴다
+document.querySelectorAll('.tk').forEach(e => { const k = ids[+e.dataset.i], [r, g, b] = colors[k];
+  e.textContent = k; e.style.background = `rgb(${r},${g},${b})`; e.style.color = r * .3 + g * .59 + b * .11 > 125 ? '#111' : '#fff'; });
+</script>
+</body>
+</html>
